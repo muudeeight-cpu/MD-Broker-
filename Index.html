@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f0f0f">
+<title>Muude Demo Broker</title>
+<style>
+body { background:#0f0f0f; color:white; font-family:Arial; padding:15px; margin:0; }
+.top { background:#1e1e1e; padding:20px; border-radius:15px; text-align:center; }
+.balance { font-size:30px; color:#00ff88; font-weight:bold; }
+.coin { background:#1e1e1e; padding:15px; border-radius:12px; margin-top:12px; display:flex; justify-content:space-between; align-items:center; }
+.coin.active { border:2px solid #00ff88; }
+button { padding:12px 20px; border:none; border-radius:10px; font-size:16px; margin:5px; }
+.buy { background:#00ff88; } .sell { background:#ff4444; color:white; } .small { background:#333; color:white; font-size:13px; padding:8px 12px; }
+input { width:90%; padding:12px; border-radius:10px; border:none; margin-top:10px; font-size:16px; text-align:center; }
+.history { background:#1e1e1e; padding:15px; border-radius:12px; margin-top:15px; font-size:14px; }
+canvas { width:100%; background:#111; border-radius:10px; margin-top:10px; }
+#login { position:fixed; inset:0; background:#0f0f0f; display:flex; flex-direction:column; justify-content:center; align-items:center; padding:30px; z-index:10; text-align:center; }
+</style>
+</head>
+<body>
+<div id="login">
+<h1>MUUDE<br>DEMO BROKER</h1>
+<p>Trade crypto with R100,000 fake money.<br>Learn. No risk.</p>
+<input id="username" placeholder="Enter your name" maxlength="15">
+<button class="buy" style="width:90%; margin-top:15px;" onclick="login()">START TRADING →</button>
+<p style="font-size:12px; color:#888; margin-top:20px;">Your balance saves on this phone</p>
+</div>
+
+<h2 style="text-align:center">MUUDE DEMO BROKER</h2>
+<p style="text-align:center">Welcome, <b id="userName"></b> <span style="color:#00ff88; cursor:pointer; font-size:13px;" onclick="logout()">[ switch user ]</span></p>
+<div class="top">
+<p>Demo Balance</p>
+<div class="balance" id="balance">R100,000.00</div>
+<p>Total Portfolio: <span id="portfolio">R100,000.00</span> | P/L: <span id="pl">R0.00</span></p>
+<p>Selected: <b id="selectedName">Bitcoin</b></p>
+<canvas id="chart" height="120"></canvas>
+<input type="number" id="amount" value="1000">
+<br>
+<button class="buy" onclick="buy()">BUY</button>
+<button class="sell" onclick="sell()">SELL ALL</button>
+<br>
+<button class="small" onclick="resetDemo()">Reset Demo</button>
+</div>
+<div id="coins"></div>
+<div class="history"><b>Trade History</b><div id="history">No trades yet</div></div>
+<p style="text-align:center; color:#888; font-size:12px;">Made by Muude • Demo only, not real trading</p>
+
+<script>
+let prices={bitcoin:784679,ethereum:25246,solana:973};
+let names={bitcoin:'Bitcoin',ethereum:'Ethereum',solana:'Solana'};
+let symbols={bitcoin:'BTC',ethereum:'ETH',solana:'SOL'};
+let priceHistory={bitcoin:[],ethereum:[],solana:[]};
+let user = localStorage.getItem('muude_user') || '';
+let selected='bitcoin', balance=100000, owned={bitcoin:0,ethereum:0,solana:0}, history=[];
+function fmt(n){ return 'R'+n.toLocaleString('en-ZA',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function loadUser(){
+  if(!user){ document.getElementById('login').style.display='flex'; return; }
+  document.getElementById('login').style.display='none';
+  document.getElementById('userName').innerText=user;
+  selected=localStorage.getItem('muude_'+user+'_selected')||'bitcoin';
+  balance=parseFloat(localStorage.getItem('muude_'+user+'_balance'))||100000;
+  owned=JSON.parse(localStorage.getItem('muude_'+user+'_owned')||'{"bitcoin":0,"ethereum":0,"solana":0}');
+  history=JSON.parse(localStorage.getItem('muude_'+user+'_history')||'[]');
+  render();
+}
+function login(){ let n=document.getElementById('username').value.trim(); if(!n) return alert('Enter your name'); user=n; localStorage.setItem('muude_user',user); loadUser(); }
+function logout(){ localStorage.removeItem('muude_user'); location.reload(); }
+function save(){ localStorage.setItem('muude_'+user+'_balance',balance); localStorage.setItem('muude_'+user+'_owned',JSON.stringify(owned)); localStorage.setItem('muude_'+user+'_history',JSON.stringify(history)); localStorage.setItem('muude_'+user+'_selected',selected); }
+async function getPrices(){ try{ let r=await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=zar'); let d=await r.json(); prices.bitcoin=d.bitcoin.zar; prices.ethereum=d.ethereum.zar; prices.solana=d.solana.zar; for(let id in prices){ priceHistory[id].push(prices[id]); if(priceHistory[id].length>30) priceHistory[id].shift(); } render(); }catch(e){ render(); } }
+function drawChart(){ let c=document.getElementById('chart'); let ctx=c.getContext('2d'); let data=priceHistory[selected]; ctx.clearRect(0,0,c.width,c.height); if(data.length<2){ ctx.fillStyle='#888'; ctx.fillText('Loading chart...',10,60); return; } let min=Math.min(...data), max=Math.max(...data), range=max-min||1; ctx.beginPath(); ctx.strokeStyle='#00ff88'; ctx.lineWidth=2; data.forEach((p,i)=>{ let x=i/(data.length-1)*c.width; let y=c.height-((p-min)/range)*(c.height-20)-10; if(i==0) ctx.moveTo(x,y); else ctx.lineTo(x,y); }); ctx.stroke(); }
+function render(){ let html=''; for(let id in prices){ html+=`<div class="coin ${id==selected?'active':''}" onclick="selectCoin('${id}')"><div><b>${names[id]} (${symbols[id]})</b><br><small>You own: ${owned[id].toFixed(4)} ${symbols[id]} = ${fmt(owned[id]*prices[id])}</small></div><div><b>${fmt(prices[id])}</b></div></div>`; } document.getElementById('coins').innerHTML=html; document.getElementById('selectedName').innerText=names[selected]; let total=balance; for(let id in owned){ total+=owned[id]*prices[id]; } document.getElementById('balance').innerText=fmt(balance); document.getElementById('portfolio').innerText=fmt(total); let plEl=document.getElementById('pl'); let pl=total-100000; plEl.innerText=fmt(pl); plEl.style.color=pl>=0?'#00ff88':'#ff4444'; document.getElementById('history').innerHTML=history.length?history.join('<br>'):'No trades yet'; drawChart(); }
+function selectCoin(id){ selected=id; save(); render(); }
+function buy(){ let amt=parseFloat(document.getElementById('amount').value); if(!amt||amt<=0) return alert('Enter amount'); if(balance<amt) return alert('Not enough balance'); balance-=amt; let qty=amt/prices[selected]; owned[selected]+=qty; history.unshift(`BUY ${qty.toFixed(4)} ${symbols[selected]} for ${fmt(amt)}`); save(); render(); }
+function sell(){ if(owned[selected]<=0) return alert('You own none'); let value=owned[selected]*prices[selected]; balance+=value; history.unshift(`SELL ${owned[selected].toFixed(4)} ${symbols[selected]} for ${fmt(value)}`); owned[selected]=0; save(); render(); }
+function resetDemo(){ if(confirm('Reset to R100,000?')){ balance=100000; owned={bitcoin:0,ethereum:0,solana:0}; history=[]; save(); render(); } }
+loadUser(); getPrices(); setInterval(getPrices,15000);
+</script>
+</body>
+  </html>
